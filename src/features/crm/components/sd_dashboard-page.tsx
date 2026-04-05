@@ -20,24 +20,6 @@ import { sd_formatMoney, sd_projectBadge, sd_stageBadge, sd_taskBadge, sd_taskSt
 import type { sd_Client, sd_Project, sd_Reminder, sd_Task, sd_ViewMode } from '@/features/crm/sd_types';
 import { sd_cn } from '@/lib/sd_cn';
 
-const sd_sortSpring = {
-  type: 'spring',
-  stiffness: 430,
-  damping: 36,
-  mass: 0.9,
-} as const;
-
-const sd_tableRowClassName =
-  'border-b border-[var(--sd-border-soft)] transition-colors hover:bg-[var(--sd-bg-hover)] data-[state=selected]:bg-[var(--sd-bg-active)]';
-
-const sd_getSortMotionClassName = (sd_isDragging: boolean, sd_isSortEnabled: boolean) =>
-  sd_cn(
-    'transition-shadow duration-200',
-    sd_isSortEnabled && 'cursor-grab active:cursor-grabbing select-none',
-    sd_isDragging && 'z-30 cursor-grabbing',
-  );
-
-
 import { sd_sortSpring, sd_tableRowClassName, sd_getSortMotionClassName, sd_BaseSectionProps } from './sd_shared';
 
 type sd_StatItem = {
