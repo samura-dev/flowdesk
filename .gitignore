@@ -35,3 +35,5 @@ pocet
 *.njsproj
 *.sln
 *.sw?
+
+.vercel
