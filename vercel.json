@@ -1,4 +1,5 @@
 {
+  "name": "flowdesk-ui",
   "rewrites": [
     {
       "source": "/(.*)",
