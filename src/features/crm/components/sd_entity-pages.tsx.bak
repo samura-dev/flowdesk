@@ -1,0 +1,1246 @@
+﻿import { LayoutGroup, motion } from 'framer-motion';
+import { useMemo, useState } from 'react';
+import { ArrowLeft, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react';
+import { SdBadge } from '@/components/ui/sd_badge';
+import { SdButton } from '@/components/ui/sd_button';
+import { SdCard, SdCardContent, SdCardDescription, SdCardHeader, SdCardTitle } from '@/components/ui/sd_card';
+import { SdCheckbox } from '@/components/ui/sd_checkbox';
+import { SdEmptyState } from '@/components/ui/sd_empty-state';
+import {
+  SdTable,
+  SdTableCell,
+  SdTableHead,
+  SdTableHeader,
+  SdTableRow,
+} from '@/components/ui/sd_table';
+import { SdTabs, SdTabsList, SdTabsTrigger } from '@/components/ui/sd_tabs';
+import { useSdHoldSort } from '@/features/crm/hooks/sd_use-hold-sort';
+import { SdViewToggle } from '@/features/crm/components/sd_view-toggle';
+import { sd_formatMoney, sd_projectBadge, sd_stageBadge, sd_taskBadge, sd_taskStatusBadge } from '@/features/crm/sd_utils';
+import type { sd_Client, sd_Project, sd_Reminder, sd_Task, sd_ViewMode } from '@/features/crm/sd_types';
+import { sd_cn } from '@/lib/sd_cn';
+
+const sd_sortSpring = {
+  type: 'spring',
+  stiffness: 430,
+  damping: 36,
+  mass: 0.9,
+} as const;
+
+const sd_tableRowClassName =
+  'border-b border-[var(--sd-border-soft)] transition-colors hover:bg-[var(--sd-bg-hover)] data-[state=selected]:bg-[var(--sd-bg-active)]';
+
+const sd_getSortMotionClassName = (sd_isDragging: boolean, sd_isSortEnabled: boolean) =>
+  sd_cn(
+    'transition-shadow duration-200',
+    sd_isSortEnabled && 'cursor-grab active:cursor-grabbing select-none',
+    sd_isDragging && 'z-30 cursor-grabbing',
+  );
+
+type sd_BaseSectionProps = {
+  sd_mode: sd_ViewMode;
+  sd_setMode: (sd_mode: sd_ViewMode) => void;
+};
+
+type sd_ProjectsPageProps = sd_BaseSectionProps & {
+  sd_projects: sd_Project[];
+  sd_clientNameById: (sd_id: string) => string;
+  sd_sortEnabled: boolean;
+  sd_onCreate: () => void;
+  sd_onOpen: (sd_id: string) => void;
+  sd_onEdit: (sd_id: string) => void;
+  sd_onDelete: (sd_id: string) => void;
+  sd_onReorder: (sd_fromId: string, sd_toId: string) => void;
+};
+
+export function SdProjectsPage({
+  sd_mode,
+  sd_setMode,
+  sd_projects,
+  sd_clientNameById,
+  sd_sortEnabled,
+  sd_onCreate,
+  sd_onOpen,
+  sd_onEdit,
+  sd_onDelete,
+  sd_onReorder,
+}: sd_ProjectsPageProps) {
+  const { sd_draggingId, sd_getItemProps } = useSdHoldSort({
+    sd_ids: sd_projects.map((sd_item) => sd_item.id),
+    sd_onMove: sd_onReorder,
+    sd_enabled: sd_sortEnabled,
+    sd_delayMs: 0,
+  });
+
+  return (
+    <SdCard>
+      <SdCardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+        <div>
+          <SdCardTitle>Список проектов</SdCardTitle>
+          <SdCardDescription>Карточки и таблица переключаются иконками.</SdCardDescription>
+        </div>
+        <div className="flex items-center gap-2">
+          <SdViewToggle sd_mode={sd_mode} sd_setMode={sd_setMode} />
+          <SdButton variant="primary" onClick={sd_onCreate}>
+            <Plus className="h-4 w-4" />
+            Новый проект
+          </SdButton>
+        </div>
+      </SdCardHeader>
+      <SdCardContent>        {sd_projects.length === 0 ? (
+          <SdEmptyState
+            title="Нет проектов"
+            description="Создай первый проект и начни вести этапы работы прямо здесь."
+            actionText="Создать проект"
+            onAction={sd_onCreate}
+          />
+        ) : sd_mode === 'table' ? (
+          <SdTable>
+            <SdTableHeader>
+              <SdTableRow>
+                <SdTableHead>Проект</SdTableHead>
+                <SdTableHead>Клиент</SdTableHead>
+                <SdTableHead>Статус</SdTableHead>
+                <SdTableHead>Дедлайн</SdTableHead>
+                <SdTableHead>Бюджет</SdTableHead>
+                <SdTableHead className="text-right">Действия</SdTableHead>
+              </SdTableRow>
+            </SdTableHeader>
+            <motion.tbody layout>
+              <LayoutGroup id="sd-projects-table">
+                {sd_projects.map((sd_project) => {
+                  const sd_isDragging = sd_draggingId === sd_project.id;
+                  return (
+                    <motion.tr
+                      key={sd_project.id}
+                      layout
+                      transition={sd_sortSpring}
+                      {...sd_getItemProps(sd_project.id)}
+                      className={sd_cn(sd_tableRowClassName, sd_getSortMotionClassName(sd_isDragging, sd_sortEnabled))}
+                      style={{
+                        transformOrigin: 'center center',
+                        boxShadow: sd_isDragging ? 'var(--sd-shadow-card-hover)' : undefined,
+                      }}
+                    >
+                      <SdTableCell>{sd_project.title}</SdTableCell>
+                      <SdTableCell>{sd_clientNameById(sd_project.clientId)}</SdTableCell>
+                      <SdTableCell>
+                        <SdBadge variant={sd_projectBadge(sd_project.status)}>{sd_project.status}</SdBadge>
+                      </SdTableCell>
+                      <SdTableCell>{sd_project.deadline || 'Без срока'}</SdTableCell>
+                      <SdTableCell>{sd_project.budget}</SdTableCell>
+                      <SdTableCell className="text-right">
+                        <div className="inline-flex gap-2">
+                          <SdButton size="icon" variant="ghost" onClick={() => sd_onOpen(sd_project.id)} title="Открыть проект">
+                            <ExternalLink className="h-4 w-4" />
+                          </SdButton>
+                          <SdButton size="icon" variant="ghost" onClick={() => sd_onEdit(sd_project.id)}>
+                            <Pencil className="h-4 w-4" />
+                          </SdButton>
+                          <SdButton size="icon" variant="ghost" onClick={() => sd_onDelete(sd_project.id)}>
+                            <Trash2 className="h-4 w-4" />
+                          </SdButton>
+                        </div>
+                      </SdTableCell>
+                    </motion.tr>
+                  );
+                })}
+              </LayoutGroup>
+            </motion.tbody>
+          </SdTable>
+        ) : (
+          <LayoutGroup id="sd-projects-cards">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:auto-rows-fr">
+              {sd_projects.map((sd_project) => {
+                const sd_isDragging = sd_draggingId === sd_project.id;
+                return (
+                  <motion.div
+                    key={sd_project.id}
+                    layout
+                    transition={sd_sortSpring}
+                    {...sd_getItemProps(sd_project.id)}
+                    className={sd_getSortMotionClassName(sd_isDragging, sd_sortEnabled)}
+                    animate={sd_isDragging ? { scale: 1.02, y: -2 } : { scale: 1, y: 0 }}
+                  >
+                    <SdCard className="flex h-full min-h-[220px] flex-col transition-all hover:border-[var(--sd-border-strong)]">
+                      <SdCardContent className="flex flex-1 flex-col gap-4 pt-5">
+                        <div>
+                          <div className="sd_heading text-xl font-medium">{sd_project.title}</div>
+                          <p className="mt-1 text-sm text-[var(--sd-text-secondary)]">{sd_project.description}</p>
+                        </div>
+                        <div className="space-y-1 text-sm text-[var(--sd-text-secondary)]">
+                          <p>Клиент: {sd_clientNameById(sd_project.clientId)}</p>
+                          <p>Срок: {sd_project.deadline || 'Без срока'}</p>
+                          <p>Бюджет: {sd_project.budget}</p>
+                        </div>
+                        <div className="mt-auto flex items-center gap-2 pt-1">
+                          <SdBadge variant={sd_projectBadge(sd_project.status)}>{sd_project.status}</SdBadge>
+                          <SdButton size="icon" variant="ghost" onClick={() => sd_onOpen(sd_project.id)} title="Открыть проект">
+                            <ExternalLink className="h-4 w-4" />
+                          </SdButton>
+                          <SdButton size="icon" variant="ghost" onClick={() => sd_onEdit(sd_project.id)}>
+                            <Pencil className="h-4 w-4" />
+                          </SdButton>
+                          <SdButton size="icon" variant="ghost" onClick={() => sd_onDelete(sd_project.id)}>
+                            <Trash2 className="h-4 w-4" />
+                          </SdButton>
+                        </div>
+                      </SdCardContent>
+                    </SdCard>
+                  </motion.div>
+                );
+              })}
+            </div>
+          </LayoutGroup>
+        )}
+      </SdCardContent>
+    </SdCard>
+  );
+}
+
+type sd_ProjectDetailsPageProps = {
+  sd_project: sd_Project;
+  sd_clientName: string;
+  sd_tasks: sd_Task[];
+  sd_reminders: sd_Reminder[];
+  sd_onBack: () => void;
+  sd_onEditProject: (sd_id: string) => void;
+  sd_onEditTask: (sd_id: string) => void;
+  sd_onEditReminder: (sd_id: string) => void;
+};
+
+export function SdProjectDetailsPage({
+  sd_project,
+  sd_clientName,
+  sd_tasks,
+  sd_reminders,
+  sd_onBack,
+  sd_onEditProject,
+  sd_onEditTask,
+  sd_onEditReminder,
+}: sd_ProjectDetailsPageProps) {
+  const sd_doneTasks = sd_tasks.filter((sd_task) => sd_task.status === 'Готово').length;
+
+  return (
+    <div className="space-y-5">
+      <SdCard>
+        <SdCardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+          <div className="space-y-2">
+            <SdButton variant="ghost" size="sm" onClick={sd_onBack}>
+              <ArrowLeft className="h-4 w-4" />
+              Назад к проектам
+            </SdButton>
+            <SdCardTitle>{sd_project.title}</SdCardTitle>
+            <SdCardDescription>
+              {sd_clientName} • {sd_project.status} • {sd_project.deadline || 'Без срока'} • {sd_project.budget}
+            </SdCardDescription>
+          </div>
+          <SdButton variant="secondary" onClick={() => sd_onEditProject(sd_project.id)}>
+            <Pencil className="h-4 w-4" />
+            Редактировать проект
+          </SdButton>
+        </SdCardHeader>
+      </SdCard>
+
+      <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <SdCard>
+          <SdCardContent className="pt-5">
+            <p className="text-sm text-[var(--sd-text-secondary)]">Этапов</p>
+            <p className="sd_heading mt-2 text-3xl">{String(sd_project.stages.length).padStart(2, '0')}</p>
+          </SdCardContent>
+        </SdCard>
+        <SdCard>
+          <SdCardContent className="pt-5">
+            <p className="text-sm text-[var(--sd-text-secondary)]">Задач</p>
+            <p className="sd_heading mt-2 text-3xl">{String(sd_tasks.length).padStart(2, '0')}</p>
+            <p className="mt-1 text-xs text-[var(--sd-text-secondary)]">Готово: {sd_doneTasks}</p>
+          </SdCardContent>
+        </SdCard>
+        <SdCard>
+          <SdCardContent className="pt-5">
+            <p className="text-sm text-[var(--sd-text-secondary)]">Напоминаний</p>
+            <p className="sd_heading mt-2 text-3xl">{String(sd_reminders.length).padStart(2, '0')}</p>
+          </SdCardContent>
+        </SdCard>
+      </section>
+
+      <section className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <SdCard>
+          <SdCardHeader>
+            <SdCardTitle>Этапы проекта</SdCardTitle>
+            <SdCardDescription>Бюджет и статусы этапов.</SdCardDescription>
+          </SdCardHeader>
+          <SdCardContent className="space-y-3">
+            {sd_project.stages.length === 0 ? (
+              <SdEmptyState
+                title="Этапов пока нет"
+                description="Добавь этапы в форме редактирования проекта."
+                actionText="Редактировать проект"
+                onAction={() => sd_onEditProject(sd_project.id)}
+              />
+            ) : (
+              sd_project.stages.map((sd_stage) => (
+                <div key={sd_stage.id} className="rounded-[14px] border border-[var(--sd-border-soft)] bg-[var(--sd-bg-glass)] p-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="font-medium">{sd_stage.title}</p>
+                    <SdBadge variant={sd_stageBadge(sd_stage.status)}>{sd_stage.status}</SdBadge>
+                  </div>
+                  <p className="mt-1 text-sm text-[var(--sd-text-secondary)]">Сумма: {sd_formatMoney(sd_stage.amount)} ₽</p>
+                  <p className="text-sm text-[var(--sd-text-secondary)]">Срок: {sd_stage.due || 'Без срока'}</p>
+                </div>
+              ))
+            )}
+          </SdCardContent>
+        </SdCard>
+
+        <SdCard>
+          <SdCardHeader>
+            <SdCardTitle>Задачи проекта</SdCardTitle>
+            <SdCardDescription>Оперативный список задач по проекту.</SdCardDescription>
+          </SdCardHeader>
+          <SdCardContent className="space-y-3">
+            {sd_tasks.length === 0 ? (
+              <SdEmptyState title="Задач пока нет" description="Создай задачу и привяжи к этому проекту." />
+            ) : (
+              sd_tasks.map((sd_task) => (
+                <div key={sd_task.id} className="rounded-[14px] border border-[var(--sd-border-soft)] bg-[var(--sd-bg-glass)] p-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="font-medium">{sd_task.title}</p>
+                    <SdBadge variant={sd_taskStatusBadge(sd_task.status)}>{sd_task.status}</SdBadge>
+                  </div>
+                  <p className="mt-1 text-sm text-[var(--sd-text-secondary)]">
+                    Приоритет: {sd_task.priority === 'high' ? 'Высокий' : sd_task.priority === 'medium' ? 'Средний' : 'Низкий'}
+                  </p>
+                  <p className="text-sm text-[var(--sd-text-secondary)]">Срок: {sd_task.due || 'Без срока'}</p>
+                  <div className="mt-2">
+                    <SdButton size="sm" variant="ghost" onClick={() => sd_onEditTask(sd_task.id)}>
+                      <Pencil className="h-4 w-4" />
+                      Редактировать задачу
+                    </SdButton>
+                  </div>
+                </div>
+              ))
+            )}
+          </SdCardContent>
+        </SdCard>
+      </section>
+
+      <SdCard>
+        <SdCardHeader>
+          <SdCardTitle>Напоминания проекта</SdCardTitle>
+          <SdCardDescription>Связанные напоминания по проекту и его задачам.</SdCardDescription>
+        </SdCardHeader>
+        <SdCardContent className="space-y-3">
+          {sd_reminders.length === 0 ? (
+            <SdEmptyState title="Нет напоминаний" description="Добавь напоминание и привяжи его к задаче или проекту." />
+          ) : (
+            sd_reminders.map((sd_reminder) => (
+              <div key={sd_reminder.id} className="rounded-[14px] border border-[var(--sd-border-soft)] bg-[var(--sd-bg-glass)] p-3">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="font-medium">{sd_reminder.text}</p>
+                  <SdBadge variant="accent">{sd_reminder.dateTime}</SdBadge>
+                </div>
+                <div className="mt-2">
+                  <SdButton size="sm" variant="ghost" onClick={() => sd_onEditReminder(sd_reminder.id)}>
+                    <Pencil className="h-4 w-4" />
+                    Редактировать напоминание
+                  </SdButton>
+                </div>
+              </div>
+            ))
+          )}
+        </SdCardContent>
+      </SdCard>
+    </div>
+  );
+}
+
+type sd_ClientDetailsPageProps = {
+  sd_client: sd_Client;
+  sd_projects: sd_Project[];
+  sd_tasks: sd_Task[];
+  sd_reminders: sd_Reminder[];
+  sd_onBack: () => void;
+  sd_onOpenProject: (sd_id: string) => void;
+  sd_onEditClient: (sd_id: string) => void;
+};
+
+export function SdClientDetailsPage({
+  sd_client,
+  sd_projects,
+  sd_tasks,
+  sd_reminders,
+  sd_onBack,
+  sd_onOpenProject,
+  sd_onEditClient,
+}: sd_ClientDetailsPageProps) {
+  const sd_projectIds = new Set(sd_projects.map((sd_project) => sd_project.id));
+  const sd_relatedTasks = sd_tasks.filter((sd_task) => sd_projectIds.has(sd_task.projectId));
+  const sd_relatedTaskIds = new Set(sd_relatedTasks.map((sd_task) => sd_task.id));
+  const sd_relatedReminders = sd_reminders.filter(
+    (sd_reminder) =>
+      (sd_reminder.targetType === 'project' && sd_projectIds.has(sd_reminder.targetId)) ||
+      (sd_reminder.targetType === 'task' && sd_relatedTaskIds.has(sd_reminder.targetId)),
+  );
+
+  return (
+    <div className="space-y-5">
+      <SdCard>
+        <SdCardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+          <div className="space-y-2">
+            <SdButton variant="ghost" size="sm" onClick={sd_onBack}>
+              <ArrowLeft className="h-4 w-4" />
+              Назад к клиентам
+            </SdButton>
+            <SdCardTitle>{sd_client.name}</SdCardTitle>
+            <SdCardDescription>{sd_client.contact}</SdCardDescription>
+          </div>
+          <SdButton variant="secondary" onClick={() => sd_onEditClient(sd_client.id)}>
+            <Pencil className="h-4 w-4" />
+            Редактировать клиента
+          </SdButton>
+        </SdCardHeader>
+        <SdCardContent>
+          <p className="text-sm text-[var(--sd-text-secondary)]">{sd_client.notes || 'Заметок пока нет.'}</p>
+        </SdCardContent>
+      </SdCard>
+
+      <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <SdCard>
+          <SdCardContent className="pt-5">
+            <p className="text-sm text-[var(--sd-text-secondary)]">Проектов</p>
+            <p className="sd_heading mt-2 text-3xl">{String(sd_projects.length).padStart(2, '0')}</p>
+          </SdCardContent>
+        </SdCard>
+        <SdCard>
+          <SdCardContent className="pt-5">
+            <p className="text-sm text-[var(--sd-text-secondary)]">Задач</p>
+            <p className="sd_heading mt-2 text-3xl">{String(sd_relatedTasks.length).padStart(2, '0')}</p>
+          </SdCardContent>
+        </SdCard>
+        <SdCard>
+          <SdCardContent className="pt-5">
+            <p className="text-sm text-[var(--sd-text-secondary)]">Напоминаний</p>
+            <p className="sd_heading mt-2 text-3xl">{String(sd_relatedReminders.length).padStart(2, '0')}</p>
+          </SdCardContent>
+        </SdCard>
+      </section>
+
+      <SdCard>
+        <SdCardHeader>
+          <SdCardTitle>Проекты клиента</SdCardTitle>
+          <SdCardDescription>Открывай проект для детальной работы.</SdCardDescription>
+        </SdCardHeader>
+        <SdCardContent className="space-y-3">
+          {sd_projects.length === 0 ? (
+            <SdEmptyState title="У клиента нет проектов" description="Создай проект и привяжи его к этому клиенту." />
+          ) : (
+            sd_projects.map((sd_project) => (
+              <div key={sd_project.id} className="rounded-[14px] border border-[var(--sd-border-soft)] bg-[var(--sd-bg-glass)] p-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="font-medium">{sd_project.title}</p>
+                    <p className="text-sm text-[var(--sd-text-secondary)]">
+                      {sd_project.status} • {sd_project.deadline || 'Без срока'} • {sd_project.budget}
+                    </p>
+                  </div>
+                  <SdButton size="sm" variant="ghost" onClick={() => sd_onOpenProject(sd_project.id)}>
+                    <ExternalLink className="h-4 w-4" />
+                    Открыть проект
+                  </SdButton>
+                </div>
+              </div>
+            ))
+          )}
+        </SdCardContent>
+      </SdCard>
+    </div>
+  );
+}
+
+type sd_ClientsPageProps = sd_BaseSectionProps & {
+  sd_clients: sd_Client[];
+  sd_projects: sd_Project[];
+  sd_sortEnabled: boolean;
+  sd_onCreate: () => void;
+  sd_onOpen: (sd_id: string) => void;
+  sd_onEdit: (sd_id: string) => void;
+  sd_onDelete: (sd_id: string) => void;
+  sd_onReorder: (sd_fromId: string, sd_toId: string) => void;
+};
+
+export function SdClientsPage({
+  sd_mode,
+  sd_setMode,
+  sd_clients,
+  sd_projects,
+  sd_sortEnabled,
+  sd_onCreate,
+  sd_onOpen,
+  sd_onEdit,
+  sd_onDelete,
+  sd_onReorder,
+}: sd_ClientsPageProps) {
+  const { sd_draggingId, sd_getItemProps } = useSdHoldSort({
+    sd_ids: sd_clients.map((sd_item) => sd_item.id),
+    sd_onMove: sd_onReorder,
+    sd_enabled: sd_sortEnabled,
+    sd_delayMs: 0,
+  });
+
+  return (
+    <SdCard>
+      <SdCardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+        <div>
+          <SdCardTitle>База клиентов</SdCardTitle>
+          <SdCardDescription>Карточки и таблица.</SdCardDescription>
+        </div>
+        <div className="flex items-center gap-2">
+          <SdViewToggle sd_mode={sd_mode} sd_setMode={sd_setMode} />
+          <SdButton variant="primary" onClick={sd_onCreate}>
+            <Plus className="h-4 w-4" />
+            Новый клиент
+          </SdButton>
+        </div>
+      </SdCardHeader>
+      <SdCardContent>        {sd_clients.length === 0 ? (
+          <SdEmptyState
+            title="Нет клиентов"
+            description="Добавь первого клиента."
+            actionText="Создать клиента"
+            onAction={sd_onCreate}
+          />
+        ) : sd_mode === 'table' ? (
+          <SdTable>
+            <SdTableHeader>
+              <SdTableRow>
+                <SdTableHead>Клиент</SdTableHead>
+                <SdTableHead>Контакт</SdTableHead>
+                <SdTableHead>Проектов</SdTableHead>
+                <SdTableHead className="text-right">Действия</SdTableHead>
+              </SdTableRow>
+            </SdTableHeader>
+            <motion.tbody layout>
+              <LayoutGroup id="sd-clients-table">
+                {sd_clients.map((sd_client) => {
+                  const sd_isDragging = sd_draggingId === sd_client.id;
+                  return (
+                    <motion.tr
+                      key={sd_client.id}
+                      layout
+                      transition={sd_sortSpring}
+                      {...sd_getItemProps(sd_client.id)}
+                      className={sd_cn(sd_tableRowClassName, sd_getSortMotionClassName(sd_isDragging, sd_sortEnabled))}
+                      style={{
+                        transformOrigin: 'center center',
+                        boxShadow: sd_isDragging ? 'var(--sd-shadow-card-hover)' : undefined,
+                      }}
+                    >
+                      <SdTableCell>{sd_client.name}</SdTableCell>
+                      <SdTableCell>{sd_client.contact}</SdTableCell>
+                      <SdTableCell>{sd_projects.filter((sd_project) => sd_project.clientId === sd_client.id).length}</SdTableCell>
+                      <SdTableCell className="text-right">
+                        <div className="inline-flex gap-2">
+                          <SdButton size="icon" variant="ghost" onClick={() => sd_onOpen(sd_client.id)} title="Открыть клиента">
+                            <ExternalLink className="h-4 w-4" />
+                          </SdButton>
+                          <SdButton size="icon" variant="ghost" onClick={() => sd_onEdit(sd_client.id)}>
+                            <Pencil className="h-4 w-4" />
+                          </SdButton>
+                          <SdButton size="icon" variant="ghost" onClick={() => sd_onDelete(sd_client.id)}>
+                            <Trash2 className="h-4 w-4" />
+                          </SdButton>
+                        </div>
+                      </SdTableCell>
+                    </motion.tr>
+                  );
+                })}
+              </LayoutGroup>
+            </motion.tbody>
+          </SdTable>
+        ) : (
+          <LayoutGroup id="sd-clients-cards">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:auto-rows-fr">
+              {sd_clients.map((sd_client) => {
+                const sd_isDragging = sd_draggingId === sd_client.id;
+                return (
+                  <motion.div
+                    key={sd_client.id}
+                    layout
+                    transition={sd_sortSpring}
+                    {...sd_getItemProps(sd_client.id)}
+                    className={sd_cn('h-full', sd_getSortMotionClassName(sd_isDragging, sd_sortEnabled))}
+                    animate={sd_isDragging ? { scale: 1.02, y: -2 } : { scale: 1, y: 0 }}
+                  >
+                    <SdCard className="flex h-full min-h-[176px] flex-col">
+                      <SdCardHeader>
+                        <SdCardTitle>{sd_client.name}</SdCardTitle>
+                        <SdCardDescription>{sd_client.contact}</SdCardDescription>
+                      </SdCardHeader>
+                      <SdCardContent className="flex flex-1 flex-col justify-between gap-4">
+                        <p className="text-sm text-[var(--sd-text-secondary)]">{sd_client.notes}</p>
+                        <div className="flex gap-2">
+                          <SdButton size="icon" variant="ghost" onClick={() => sd_onOpen(sd_client.id)} title="Открыть клиента">
+                            <ExternalLink className="h-4 w-4" />
+                          </SdButton>
+                          <SdButton size="icon" variant="ghost" onClick={() => sd_onEdit(sd_client.id)}>
+                            <Pencil className="h-4 w-4" />
+                          </SdButton>
+                          <SdButton size="icon" variant="ghost" onClick={() => sd_onDelete(sd_client.id)}>
+                            <Trash2 className="h-4 w-4" />
+                          </SdButton>
+                        </div>
+                      </SdCardContent>
+                    </SdCard>
+                  </motion.div>
+                );
+              })}
+            </div>
+          </LayoutGroup>
+        )}
+      </SdCardContent>
+    </SdCard>
+  );
+}
+
+type sd_TasksPageProps = sd_BaseSectionProps & {
+  sd_tasks: sd_Task[];
+  sd_projectNameById: (sd_id: string) => string;
+  sd_sortEnabled: boolean;
+  sd_onCreate: () => void;
+  sd_onEdit: (sd_id: string) => void;
+  sd_onDelete: (sd_id: string) => void;
+  sd_onToggleStatus: (sd_id: string, sd_done: boolean) => void;
+  sd_onReorder: (sd_fromId: string, sd_toId: string) => void;
+};
+
+const sd_priorityLabel: Record<'high' | 'medium' | 'low', string> = {
+  high: 'Высокий',
+  medium: 'Средний',
+  low: 'Низкий',
+};
+
+export function SdTasksPage({
+  sd_mode,
+  sd_setMode,
+  sd_tasks,
+  sd_projectNameById,
+  sd_sortEnabled,
+  sd_onCreate,
+  sd_onEdit,
+  sd_onDelete,
+  sd_onToggleStatus,
+  sd_onReorder,
+}: sd_TasksPageProps) {
+  const { sd_draggingId, sd_getItemProps } = useSdHoldSort({
+    sd_ids: sd_tasks.map((sd_item) => sd_item.id),
+    sd_onMove: sd_onReorder,
+    sd_enabled: sd_sortEnabled,
+    sd_delayMs: 0,
+  });
+
+  return (
+    <SdCard>
+      <SdCardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+        <div>
+          <SdCardTitle>Список задач</SdCardTitle>
+          <SdCardDescription>Карточки и таблица.</SdCardDescription>
+        </div>
+        <div className="flex items-center gap-2">
+          <SdViewToggle sd_mode={sd_mode} sd_setMode={sd_setMode} />
+          <SdButton variant="primary" onClick={sd_onCreate}>
+            <Plus className="h-4 w-4" />
+            Новая задача
+          </SdButton>
+        </div>
+      </SdCardHeader>
+      <SdCardContent>        {sd_tasks.length === 0 ? (
+          <SdEmptyState
+            title="Нет задач"
+            description="Добавь задачу и привяжи ее к проекту."
+            actionText="Создать задачу"
+            onAction={sd_onCreate}
+          />
+        ) : sd_mode === 'table' ? (
+          <SdTable>
+            <SdTableHeader>
+              <SdTableRow>
+                <SdTableHead>Задача</SdTableHead>
+                <SdTableHead>Проект</SdTableHead>
+                <SdTableHead>Статус</SdTableHead>
+                <SdTableHead>Приоритет</SdTableHead>
+                <SdTableHead>Срок</SdTableHead>
+                <SdTableHead className="text-right">Действия</SdTableHead>
+              </SdTableRow>
+            </SdTableHeader>
+            <motion.tbody layout>
+              <LayoutGroup id="sd-tasks-table">
+                {sd_tasks.map((sd_task) => {
+                  const sd_isDragging = sd_draggingId === sd_task.id;
+                  return (
+                    <motion.tr
+                      key={sd_task.id}
+                      layout
+                      transition={sd_sortSpring}
+                      {...sd_getItemProps(sd_task.id)}
+                      className={sd_cn(sd_tableRowClassName, sd_getSortMotionClassName(sd_isDragging, sd_sortEnabled))}
+                      style={{
+                        transformOrigin: 'center center',
+                        boxShadow: sd_isDragging ? 'var(--sd-shadow-card-hover)' : undefined,
+                      }}
+                    >
+                      <SdTableCell>{sd_task.title}</SdTableCell>
+                      <SdTableCell>{sd_projectNameById(sd_task.projectId)}</SdTableCell>
+                      <SdTableCell>
+                        <SdBadge variant={sd_taskStatusBadge(sd_task.status)}>{sd_task.status}</SdBadge>
+                      </SdTableCell>
+                      <SdTableCell>
+                        <SdBadge variant={sd_taskBadge(sd_task.priority)}>{sd_priorityLabel[sd_task.priority]}</SdBadge>
+                      </SdTableCell>
+                      <SdTableCell>{sd_task.due || 'Без срока'}</SdTableCell>
+                      <SdTableCell className="text-right">
+                        <div className="inline-flex gap-2">
+                          <SdButton size="icon" variant="ghost" onClick={() => sd_onEdit(sd_task.id)}>
+                            <Pencil className="h-4 w-4" />
+                          </SdButton>
+                          <SdButton size="icon" variant="ghost" onClick={() => sd_onDelete(sd_task.id)}>
+                            <Trash2 className="h-4 w-4" />
+                          </SdButton>
+                        </div>
+                      </SdTableCell>
+                    </motion.tr>
+                  );
+                })}
+              </LayoutGroup>
+            </motion.tbody>
+          </SdTable>
+        ) : (
+          <LayoutGroup id="sd-tasks-cards">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:auto-rows-fr">
+              {sd_tasks.map((sd_task) => {
+                const sd_isDragging = sd_draggingId === sd_task.id;
+                return (
+                  <motion.div
+                    key={sd_task.id}
+                    layout
+                    transition={sd_sortSpring}
+                    {...sd_getItemProps(sd_task.id)}
+                    className={sd_getSortMotionClassName(sd_isDragging, sd_sortEnabled)}
+                    animate={sd_isDragging ? { scale: 1.02, y: -2 } : { scale: 1, y: 0 }}
+                  >
+                    <SdCard className="flex h-full min-h-[176px] flex-col transition-all hover:border-[var(--sd-border-strong)]">
+                      <SdCardContent className="flex flex-1 flex-col gap-4 pt-5">
+                        <div className="flex items-start gap-3">
+                          <SdCheckbox
+                            checked={sd_task.status === 'Готово'}
+                            onCheckedChange={(sd_checked) => sd_onToggleStatus(sd_task.id, Boolean(sd_checked))}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="font-medium text-[var(--sd-text-primary)]">{sd_task.title}</div>
+                            <div className="mt-1 text-sm text-[var(--sd-text-secondary)]">
+                              {sd_projectNameById(sd_task.projectId)} • {sd_task.due || 'без срока'}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="mt-auto flex items-center gap-2 pt-1">
+                          <SdBadge variant={sd_taskBadge(sd_task.priority)}>{sd_priorityLabel[sd_task.priority]}</SdBadge>
+                          <SdButton size="icon" variant="ghost" onClick={() => sd_onEdit(sd_task.id)}>
+                            <Pencil className="h-4 w-4" />
+                          </SdButton>
+                          <SdButton size="icon" variant="ghost" onClick={() => sd_onDelete(sd_task.id)}>
+                            <Trash2 className="h-4 w-4" />
+                          </SdButton>
+                        </div>
+                      </SdCardContent>
+                    </SdCard>
+                  </motion.div>
+                );
+              })}
+            </div>
+          </LayoutGroup>
+        )}
+      </SdCardContent>
+    </SdCard>
+  );
+}
+
+type sd_RemindersPageProps = sd_BaseSectionProps & {
+  sd_reminders: sd_Reminder[];
+  sd_targetName: (sd_item: sd_Reminder) => string;
+  sd_sortEnabled: boolean;
+  sd_onCreate: () => void;
+  sd_onEdit: (sd_id: string) => void;
+  sd_onDelete: (sd_id: string) => void;
+  sd_onReorder: (sd_fromId: string, sd_toId: string) => void;
+};
+
+export function SdRemindersPage({
+  sd_mode,
+  sd_setMode,
+  sd_reminders,
+  sd_targetName,
+  sd_sortEnabled,
+  sd_onCreate,
+  sd_onEdit,
+  sd_onDelete,
+  sd_onReorder,
+}: sd_RemindersPageProps) {
+  const { sd_draggingId, sd_getItemProps } = useSdHoldSort({
+    sd_ids: sd_reminders.map((sd_item) => sd_item.id),
+    sd_onMove: sd_onReorder,
+    sd_enabled: sd_sortEnabled,
+    sd_delayMs: 0,
+  });
+
+  return (
+    <SdCard>
+      <SdCardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+        <div>
+          <SdCardTitle>Напоминания</SdCardTitle>
+          <SdCardDescription>Карточки и таблица.</SdCardDescription>
+        </div>
+        <div className="flex items-center gap-2">
+          <SdViewToggle sd_mode={sd_mode} sd_setMode={sd_setMode} />
+          <SdButton variant="primary" onClick={sd_onCreate}>
+            <Plus className="h-4 w-4" />
+            Новое напоминание
+          </SdButton>
+        </div>
+      </SdCardHeader>
+      <SdCardContent>        {sd_reminders.length === 0 ? (
+          <SdEmptyState
+            title="Нет напоминаний"
+            description="Создай напоминание по задаче или проекту."
+            actionText="Создать напоминание"
+            onAction={sd_onCreate}
+          />
+        ) : sd_mode === 'table' ? (
+          <SdTable>
+            <SdTableHeader>
+              <SdTableRow>
+                <SdTableHead>Текст</SdTableHead>
+                <SdTableHead>Привязка</SdTableHead>
+                <SdTableHead>Дата/время</SdTableHead>
+                <SdTableHead className="text-right">Действия</SdTableHead>
+              </SdTableRow>
+            </SdTableHeader>
+            <motion.tbody layout>
+              <LayoutGroup id="sd-reminders-table">
+                {sd_reminders.map((sd_reminder) => {
+                  const sd_isDragging = sd_draggingId === sd_reminder.id;
+                  return (
+                    <motion.tr
+                      key={sd_reminder.id}
+                      layout
+                      transition={sd_sortSpring}
+                      {...sd_getItemProps(sd_reminder.id)}
+                      className={sd_cn(sd_tableRowClassName, sd_getSortMotionClassName(sd_isDragging, sd_sortEnabled))}
+                      style={{
+                        transformOrigin: 'center center',
+                        boxShadow: sd_isDragging ? 'var(--sd-shadow-card-hover)' : undefined,
+                      }}
+                    >
+                      <SdTableCell>{sd_reminder.text}</SdTableCell>
+                      <SdTableCell>{sd_targetName(sd_reminder)}</SdTableCell>
+                      <SdTableCell>{sd_reminder.dateTime}</SdTableCell>
+                      <SdTableCell className="text-right">
+                        <div className="inline-flex gap-2">
+                          <SdButton size="icon" variant="ghost" onClick={() => sd_onEdit(sd_reminder.id)}>
+                            <Pencil className="h-4 w-4" />
+                          </SdButton>
+                          <SdButton size="icon" variant="ghost" onClick={() => sd_onDelete(sd_reminder.id)}>
+                            <Trash2 className="h-4 w-4" />
+                          </SdButton>
+                        </div>
+                      </SdTableCell>
+                    </motion.tr>
+                  );
+                })}
+              </LayoutGroup>
+            </motion.tbody>
+          </SdTable>
+        ) : (
+          <LayoutGroup id="sd-reminders-cards">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:auto-rows-fr">
+              {sd_reminders.map((sd_reminder) => {
+                const sd_isDragging = sd_draggingId === sd_reminder.id;
+                return (
+                  <motion.div
+                    key={sd_reminder.id}
+                    layout
+                    transition={sd_sortSpring}
+                    {...sd_getItemProps(sd_reminder.id)}
+                    className={sd_getSortMotionClassName(sd_isDragging, sd_sortEnabled)}
+                    animate={sd_isDragging ? { scale: 1.02, y: -2 } : { scale: 1, y: 0 }}
+                  >
+                    <SdCard className="flex h-full min-h-[176px] flex-col transition-all hover:border-[var(--sd-border-strong)]">
+                      <SdCardContent className="flex flex-1 flex-col gap-4 pt-5">
+                        <div>
+                          <div className="font-medium text-[var(--sd-text-primary)]">{sd_reminder.text}</div>
+                          <div className="mt-1 text-sm text-[var(--sd-text-secondary)]">{sd_targetName(sd_reminder)}</div>
+                        </div>
+                        <div className="mt-auto flex items-center gap-2 pt-1">
+                          <SdBadge variant="accent">{sd_reminder.dateTime}</SdBadge>
+                          <SdButton size="icon" variant="ghost" onClick={() => sd_onEdit(sd_reminder.id)}>
+                            <Pencil className="h-4 w-4" />
+                          </SdButton>
+                          <SdButton size="icon" variant="ghost" onClick={() => sd_onDelete(sd_reminder.id)}>
+                            <Trash2 className="h-4 w-4" />
+                          </SdButton>
+                        </div>
+                      </SdCardContent>
+                    </SdCard>
+                  </motion.div>
+                );
+              })}
+            </div>
+          </LayoutGroup>
+        )}
+      </SdCardContent>
+    </SdCard>
+  );
+}
+
+type sd_BudgetPageProps = {
+  sd_projects: sd_Project[];
+  sd_clientNameById: (sd_id: string) => string;
+  sd_onEditProject: (sd_id: string) => void;
+};
+
+type sd_Period = '7d' | '1m' | '6m' | '1y';
+type sd_ChartPoint = { label: string; value: number };
+
+const sd_monthsRu = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+const sd_weekDaysRu = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+
+const sd_startOfDay = (sd_date: Date) => {
+  const sd_result = new Date(sd_date);
+  sd_result.setHours(0, 0, 0, 0);
+  return sd_result;
+};
+
+const sd_startOfWeek = (sd_date: Date) => {
+  const sd_result = sd_startOfDay(sd_date);
+  const sd_day = sd_result.getDay() || 7;
+  sd_result.setDate(sd_result.getDate() - sd_day + 1);
+  return sd_result;
+};
+
+const sd_startOfMonth = (sd_date: Date) => new Date(sd_date.getFullYear(), sd_date.getMonth(), 1);
+const sd_parseRuDate = (sd_due: string, sd_now: Date): Date | null => {
+  const sd_raw = sd_due.trim().toLowerCase();
+  if (!sd_raw) return null;
+  if (sd_raw === 'сегодня') return sd_startOfDay(sd_now);
+  if (sd_raw === 'завтра') {
+    const sd_next = sd_startOfDay(sd_now);
+    sd_next.setDate(sd_next.getDate() + 1);
+    return sd_next;
+  }
+  const sd_match = sd_raw.match(/^(\d{1,2})\s+([а-я]{3})$/i);
+  if (!sd_match) return null;
+  const sd_day = Number(sd_match[1]);
+  const sd_monthIndex = sd_monthsRu.indexOf(sd_match[2].toLowerCase());
+  if (sd_monthIndex === -1) return null;
+  const sd_candidate = new Date(sd_now.getFullYear(), sd_monthIndex, sd_day);
+  if (Number.isNaN(sd_candidate.getTime())) return null;
+  // Если месяц уже сильно прошел, считаем, что это следующий год.
+  if (sd_candidate.getMonth() < sd_now.getMonth() - 6) {
+    sd_candidate.setFullYear(sd_candidate.getFullYear() + 1);
+  }
+  return sd_startOfDay(sd_candidate);
+};
+
+const sd_makeBuckets = (sd_period: sd_Period, sd_anchorDate: Date): sd_ChartPoint[] => {
+  if (sd_period === '7d') {
+    const sd_start = sd_startOfWeek(sd_anchorDate);
+    return Array.from({ length: 7 }, (_, sd_index) => {
+      const sd_date = new Date(sd_start);
+      sd_date.setDate(sd_start.getDate() + sd_index);
+      return { label: sd_weekDaysRu[sd_date.getDay()], value: 0 };
+    });
+  }
+  if (sd_period === '1m') {
+    return Array.from({ length: 4 }, (_, sd_index) => ({
+      label: `Нед ${sd_index + 1}`,
+      value: 0,
+    }));
+  }
+  if (sd_period === '6m') {
+    return Array.from({ length: 6 }, (_, sd_index) => {
+      const sd_date = new Date(sd_anchorDate.getFullYear(), sd_anchorDate.getMonth() - (5 - sd_index), 1);
+      return { label: `${sd_monthsRu[sd_date.getMonth()]}`, value: 0 };
+    });
+  }
+  return Array.from({ length: 4 }, (_, sd_index) => {
+    const sd_quarterNumber = sd_index + 1;
+    return { label: `Кв${sd_quarterNumber}`, value: 0 };
+  });
+};
+
+const sd_getBucketIndex = (sd_period: sd_Period, sd_date: Date, sd_anchorDate: Date): number | null => {
+  const sd_value = sd_startOfDay(sd_date).getTime();
+  if (sd_period === '7d') {
+    const sd_start = sd_startOfWeek(sd_anchorDate).getTime();
+    const sd_diffDays = Math.floor((sd_value - sd_start) / 86400000);
+    return sd_diffDays >= 0 && sd_diffDays < 7 ? sd_diffDays : null;
+  }
+  if (sd_period === '1m') {
+    if (sd_date.getMonth() !== sd_anchorDate.getMonth() || sd_date.getFullYear() !== sd_anchorDate.getFullYear()) return null;
+    return Math.min(3, Math.floor((sd_date.getDate() - 1) / 7));
+  }
+  if (sd_period === '6m') {
+    const sd_anchorStart = sd_startOfMonth(sd_anchorDate);
+    const sd_dateStart = sd_startOfMonth(sd_date);
+    const sd_diffMonths =
+      (sd_anchorStart.getFullYear() - sd_dateStart.getFullYear()) * 12 + (sd_anchorStart.getMonth() - sd_dateStart.getMonth());
+    return sd_diffMonths >= 0 && sd_diffMonths < 6 ? 5 - sd_diffMonths : null;
+  }
+  if (sd_date.getFullYear() !== sd_anchorDate.getFullYear()) return null;
+  return Math.floor(sd_date.getMonth() / 3);
+};
+
+const sd_prevPeriodAnchor = (sd_period: sd_Period, sd_anchorDate: Date) => {
+  if (sd_period === '7d') {
+    const sd_prev = sd_startOfWeek(sd_anchorDate);
+    sd_prev.setDate(sd_prev.getDate() - 7);
+    return sd_prev;
+  }
+  if (sd_period === '1m') return new Date(sd_anchorDate.getFullYear(), sd_anchorDate.getMonth() - 1, 1);
+  if (sd_period === '6m') return new Date(sd_anchorDate.getFullYear(), sd_anchorDate.getMonth() - 6, 1);
+  return new Date(sd_anchorDate.getFullYear() - 1, 0, 1);
+};
+
+export function SdBudgetPage({ sd_projects, sd_clientNameById, sd_onEditProject }: sd_BudgetPageProps) {
+  const [sd_period, setSdPeriod] = useState<sd_Period>('1m');
+  const sd_now = useMemo(() => new Date(), []);
+
+  const sd_totals = sd_projects.reduce(
+    (sd_acc, sd_project) => {
+      sd_project.stages.forEach((sd_stage) => {
+        sd_acc.total += sd_stage.amount;
+        if (sd_stage.status === 'получено') sd_acc.received += sd_stage.amount;
+        if (sd_stage.status === 'в работе') sd_acc.inProgress += sd_stage.amount;
+        if (sd_stage.status === 'ожидает оплаты') sd_acc.awaiting += sd_stage.amount;
+        if (sd_stage.status === 'просрочено') sd_acc.risk += sd_stage.amount;
+      });
+      return sd_acc;
+    },
+    { total: 0, received: 0, inProgress: 0, awaiting: 0, risk: 0 },
+  );
+
+  const sd_chart = useMemo(() => {
+    const sd_buckets = sd_makeBuckets(sd_period, sd_now);
+    sd_projects.forEach((sd_project) => {
+      sd_project.stages.forEach((sd_stage) => {
+        const sd_date = sd_parseRuDate(sd_stage.due, sd_now);
+        if (!sd_date) return;
+        const sd_bucketIndex = sd_getBucketIndex(sd_period, sd_date, sd_now);
+        if (sd_bucketIndex === null) return;
+        sd_buckets[sd_bucketIndex].value += sd_stage.amount;
+      });
+    });
+    return sd_buckets;
+  }, [sd_now, sd_period, sd_projects]);
+
+  const sd_prevTotal = useMemo(() => {
+    const sd_prevAnchor = sd_prevPeriodAnchor(sd_period, sd_now);
+    let sd_total = 0;
+    sd_projects.forEach((sd_project) => {
+      sd_project.stages.forEach((sd_stage) => {
+        const sd_date = sd_parseRuDate(sd_stage.due, sd_now);
+        if (!sd_date) return;
+        const sd_bucketIndex = sd_getBucketIndex(sd_period, sd_date, sd_prevAnchor);
+        if (sd_bucketIndex === null) return;
+        sd_total += sd_stage.amount;
+      });
+    });
+    return sd_total;
+  }, [sd_now, sd_period, sd_projects]);
+
+  const sd_hasChartData = sd_chart.some((sd_point) => sd_point.value > 0);
+  const sd_max = Math.max(...sd_chart.map((sd_point) => sd_point.value), 1);
+  const sd_chartTotal = sd_chart.reduce((sd_sum, sd_point) => sd_sum + sd_point.value, 0);
+  const sd_growthPct = sd_prevTotal > 0 ? ((sd_chartTotal - sd_prevTotal) / sd_prevTotal) * 100 : 0;
+
+  const sd_stageCount = sd_projects.reduce((sd_sum, sd_project) => sd_sum + sd_project.stages.length, 0);
+  const sd_avgStageCheck = sd_stageCount > 0 ? sd_totals.total / sd_stageCount : 0;
+  const sd_overdueShare = sd_totals.total > 0 ? (sd_totals.risk / sd_totals.total) * 100 : 0;
+  const sd_paidShare = sd_totals.total > 0 ? (sd_totals.received / sd_totals.total) * 100 : 0;
+
+  const sd_chartPoints = sd_chart
+    .map((sd_point, sd_index) => {
+      const sd_x = (sd_index / Math.max(sd_chart.length - 1, 1)) * 100;
+      const sd_y = 100 - (sd_point.value / sd_max) * 100;
+      return `${sd_x},${sd_y}`;
+    })
+    .join(' ');
+
+  return (
+    <div className="space-y-5">
+      <section className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <SdCard>
+          <SdCardContent className="pt-5">
+            <p className="text-sm text-[var(--sd-text-secondary)]">Получено</p>
+            <p className="sd_heading mt-2 text-3xl">{sd_formatMoney(sd_totals.received)} ₽</p>
+          </SdCardContent>
+        </SdCard>
+        <SdCard>
+          <SdCardContent className="pt-5">
+            <p className="text-sm text-[var(--sd-text-secondary)]">В работе</p>
+            <p className="sd_heading mt-2 text-3xl">{sd_formatMoney(sd_totals.inProgress)} ₽</p>
+          </SdCardContent>
+        </SdCard>
+        <SdCard>
+          <SdCardContent className="pt-5">
+            <p className="text-sm text-[var(--sd-text-secondary)]">Ожидает оплаты</p>
+            <p className="sd_heading mt-2 text-3xl">{sd_formatMoney(sd_totals.awaiting)} ₽</p>
+          </SdCardContent>
+        </SdCard>
+        <SdCard>
+          <SdCardContent className="pt-5">
+            <p className="text-sm text-[var(--sd-text-secondary)]">Риск / просрочка</p>
+            <p className="sd_heading mt-2 text-3xl">{sd_formatMoney(sd_totals.risk)} ₽</p>
+          </SdCardContent>
+        </SdCard>
+      </section>
+
+      <section className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <SdCard>
+          <SdCardContent className="pt-5">
+            <p className="text-sm text-[var(--sd-text-secondary)]">Изменение к прошлому периоду</p>
+            <p className="sd_heading mt-2 text-2xl">
+              {sd_growthPct >= 0 ? '+' : ''}
+              {sd_growthPct.toFixed(1)}%
+            </p>
+          </SdCardContent>
+        </SdCard>
+        <SdCard>
+          <SdCardContent className="pt-5">
+            <p className="text-sm text-[var(--sd-text-secondary)]">Средний чек этапа</p>
+            <p className="sd_heading mt-2 text-2xl">{sd_formatMoney(Math.round(sd_avgStageCheck))} ₽</p>
+          </SdCardContent>
+        </SdCard>
+        <SdCard>
+          <SdCardContent className="pt-5">
+            <p className="text-sm text-[var(--sd-text-secondary)]">Доля просрочки / оплаты</p>
+            <p className="sd_heading mt-2 text-2xl">
+              {sd_overdueShare.toFixed(1)}% / {sd_paidShare.toFixed(1)}%
+            </p>
+          </SdCardContent>
+        </SdCard>
+      </section>
+
+      <SdCard>
+        <SdCardHeader className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <div>
+            <SdCardTitle>Аналитика выручки</SdCardTitle>
+            <SdCardDescription>Динамика по реальным этапам проекта за выбранный период.</SdCardDescription>
+          </div>
+          <SdTabs value={sd_period} onValueChange={(sd_value) => setSdPeriod(sd_value as sd_Period)}>
+            <SdTabsList>
+              <SdTabsTrigger value="7d">Неделя</SdTabsTrigger>
+              <SdTabsTrigger value="1m">Месяц</SdTabsTrigger>
+              <SdTabsTrigger value="6m">6 месяцев</SdTabsTrigger>
+              <SdTabsTrigger value="1y">Год</SdTabsTrigger>
+            </SdTabsList>
+          </SdTabs>
+        </SdCardHeader>
+        <SdCardContent>
+          {!sd_hasChartData ? (
+            <SdEmptyState
+              title="Нет данных для графика"
+              description="Когда у этапов появятся даты и суммы, здесь отобразится динамика выручки."
+            />
+          ) : (
+            <div className="relative h-[280px]">
+              <div className="pointer-events-none absolute inset-0 rounded-[16px] bg-[linear-gradient(180deg,rgba(82,216,196,0.12)_0%,rgba(82,216,196,0)_65%)]" />
+              <svg className="pointer-events-none absolute inset-0 h-[220px] w-full" viewBox="0 0 100 100" preserveAspectRatio="none">
+                <polyline
+                  points={`0,100 ${sd_chartPoints} 100,100`}
+                  fill="rgba(82,216,196,0.14)"
+                  stroke="none"
+                />
+                <polyline
+                  points={sd_chartPoints}
+                  fill="none"
+                  stroke="rgba(82,216,196,0.95)"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <div
+                className="grid h-[220px] items-end gap-3"
+                style={{ gridTemplateColumns: `repeat(${sd_chart.length}, minmax(0, 1fr))` }}
+              >
+                {sd_chart.map((sd_point) => (
+                  <div key={sd_point.label} className="group flex h-full flex-col justify-end gap-2">
+                    <div
+                      className="relative rounded-t-[10px] bg-[color:rgba(42,168,149,0.5)] transition-all duration-200 group-hover:bg-[color:rgba(42,168,149,0.75)]"
+                      style={{ height: `${Math.max((sd_point.value / sd_max) * 100, 8)}%` }}
+                      title={`${sd_point.label}: ${sd_formatMoney(sd_point.value)} ₽`}
+                    >
+                      <span className="absolute -top-6 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-[var(--sd-border-soft)] bg-[var(--sd-bg-elevated)] px-2 py-0.5 text-[10px] text-[var(--sd-text-secondary)] opacity-0 transition-opacity group-hover:opacity-100">
+                        {sd_formatMoney(sd_point.value)} ₽
+                      </span>
+                    </div>
+                    <span className="text-center text-xs text-[var(--sd-text-tertiary)]">{sd_point.label}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-3 flex items-center justify-between text-xs text-[var(--sd-text-secondary)]">
+                <span>Всего за период: {sd_formatMoney(sd_chartTotal)} ₽</span>
+                <span>Предыдущий период: {sd_formatMoney(sd_prevTotal)} ₽</span>
+              </div>
+            </div>
+          )}
+        </SdCardContent>
+      </SdCard>
+
+      <SdCard>
+        <SdCardHeader>
+          <SdCardTitle>Проекты и этапы</SdCardTitle>
+          <SdCardDescription>
+            Общий бюджет по всем проектам: {sd_formatMoney(sd_totals.total)} ₽.
+          </SdCardDescription>
+        </SdCardHeader>
+        <SdCardContent className="space-y-4">
+          {sd_projects.map((sd_project) => (
+            <SdCard key={sd_project.id} className="border-[var(--sd-border-soft)]">
+              <SdCardContent className="space-y-4 pt-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="sd_heading text-xl">{sd_project.title}</p>
+                    <p className="text-sm text-[var(--sd-text-secondary)]">{sd_clientNameById(sd_project.clientId)} • {sd_project.budget}</p>
+                  </div>
+                  <SdButton size="sm" variant="secondary" onClick={() => sd_onEditProject(sd_project.id)}>
+                    <Pencil className="h-4 w-4" />
+                    Редактировать этапы
+                  </SdButton>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                  {sd_project.stages.map((sd_stage) => (
+                    <div key={sd_stage.id} className="rounded-[14px] border border-[var(--sd-border-soft)] bg-[var(--sd-bg-glass)] p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-medium">{sd_stage.title}</p>
+                        <SdBadge variant={sd_stageBadge(sd_stage.status)}>{sd_stage.status}</SdBadge>
+                      </div>
+                      <p className="mt-2 text-sm text-[var(--sd-text-secondary)]">Сумма: {sd_formatMoney(sd_stage.amount)} ₽</p>
+                      <p className="text-sm text-[var(--sd-text-secondary)]">Срок: {sd_stage.due || 'Без срока'}</p>
+                    </div>
+                  ))}
+                </div>
+              </SdCardContent>
+            </SdCard>
+          ))}
+        </SdCardContent>
+      </SdCard>
+    </div>
+  );
+}
+
+
+
+
+

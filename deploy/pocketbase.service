@@ -1,0 +1,13 @@
+[Unit]
+Description=PocketBase service
+After=network.target
+
+[Service]
+Type=simple
+User=root
+# ВНИМАНИЕ: Замени /root/flowdesk на реальный путь до папки с pocketbase на сервере
+ExecStart=/root/flowdesk/pocketbase serve --http=127.0.0.1:8090
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
