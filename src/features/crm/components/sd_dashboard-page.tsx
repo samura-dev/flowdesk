@@ -1,4 +1,4 @@
-﻿import { LayoutGroup, motion } from 'framer-motion';
+import { LayoutGroup, motion, AnimatePresence } from 'framer-motion';
 import { useMemo, useState } from 'react';
 import { ArrowLeft, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react';
 import { SdBadge } from '@/components/ui/sd_badge';
