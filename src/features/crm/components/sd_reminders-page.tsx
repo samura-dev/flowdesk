@@ -20,7 +20,7 @@ import { sd_formatMoney, sd_projectBadge, sd_stageBadge, sd_taskBadge, sd_taskSt
 import type { sd_Client, sd_Project, sd_Reminder, sd_Task, sd_ViewMode } from '@/features/crm/sd_types';
 import { sd_cn } from '@/lib/sd_cn';
 
-import { sd_sortSpring, sd_tableRowClassName, sd_getSortMotionClassName, sd_BaseSectionProps } from './sd_shared';
+import { sd_sortSpring, sd_tableRowClassName, sd_getSortMotionClassName, type sd_BaseSectionProps } from './sd_shared';
 
 export function SdRemindersPage({
   sd_mode,
