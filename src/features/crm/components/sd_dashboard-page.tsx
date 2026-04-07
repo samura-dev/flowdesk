@@ -1,6 +1,6 @@
 import { LayoutGroup, motion, AnimatePresence } from 'framer-motion';
 import { useMemo, useState } from 'react';
-import { ArrowLeft, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, ExternalLink, Pencil, Plus, Trash2, Check } from 'lucide-react';
 import { SdBadge } from '@/components/ui/sd_badge';
 import { SdButton } from '@/components/ui/sd_button';
 import { SdCard, SdCardContent, SdCardDescription, SdCardHeader, SdCardTitle } from '@/components/ui/sd_card';
